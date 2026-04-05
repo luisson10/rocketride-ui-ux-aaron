@@ -205,7 +205,7 @@ export default function NodeLanes({ nodeId, lanes, layout, data, isGroup: _isGro
 															mode: 'lane',
 														})
 													}
-													color="var(--rr-border)"
+													color="var(--rr-text-secondary)"
 												/>
 											</Typography>
 										</Box>
@@ -252,7 +252,7 @@ export default function NodeLanes({ nodeId, lanes, layout, data, isGroup: _isGro
 												type="source"
 												position={layout === 'horizontal' ? Position.Right : Position.Bottom}
 												isConnected={isOutputConnected(sourceId)}
-												color="var(--rr-border)"
+												color="var(--rr-text-secondary)"
 												onClick={(e) =>
 													setQuickAddState({
 														nodeId,

@@ -78,6 +78,7 @@ const styles = {
 		display: 'flex',
 		zIndex: 10,
 		pointerEvents: 'auto' as const,
+		animation: 'rr-slide-in-from-right 0.22s ease-out',
 	},
 	panel: {
 		position: 'relative' as const,

@@ -36,7 +36,7 @@ import { icons } from './shared/util/icons';
 import { ConnectionManager } from './connection/connection';
 import { ConfigManager } from './config';
 
-import { PageConnectionProvider } from './providers/PageConnectionProvider';
+import { PageMainProvider } from './providers/PageMainProvider';
 import { SidebarFilesProvider } from './providers/SidebarFilesProvider';
 import { PageEditorProvider } from './providers/PageEditorProvider';
 import { PageSettingsProvider } from './providers/PageSettingsProvider';
@@ -54,7 +54,7 @@ let connectionManager: ConnectionManager | undefined;
 let configManager: ConfigManager | undefined;
 
 // Provider references
-let pageConnection: PageConnectionProvider | undefined;
+let pageMain: PageMainProvider | undefined;
 let sidebarFiles: SidebarFilesProvider | undefined;
 let pageEditor: PageEditorProvider | undefined;
 let pageSettings: PageSettingsProvider | undefined;
@@ -159,15 +159,18 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
 				progress.report({ increment: 50, message: 'Creating tree providers...' });
 
 				sidebarFiles = new SidebarFilesProvider(context);
-				const pipelineFilesTreeDataProvider = vscode.window.registerTreeDataProvider('rocketride.provider.files', sidebarFiles);
+				// Tree view is no longer registered in Explorer — pipelines now live inside the unified
+				// RocketRide sidebar webview (PageMain). SidebarFilesProvider is still instantiated
+				// because it owns all file watching / parsing / DAP event handling logic that
+				// PageMainProvider consumes via getSerializedTree().
 
-				// Register connection webview provider
-				pageConnection = new PageConnectionProvider(context.extensionUri);
-				const connectionWebviewProvider = vscode.window.registerWebviewViewProvider(PageConnectionProvider.viewType, pageConnection);
+				// Register the unified RocketRide sidebar webview
+				pageMain = new PageMainProvider(context.extensionUri, sidebarFiles);
+				const mainWebviewProvider = vscode.window.registerWebviewViewProvider(PageMainProvider.viewType, pageMain);
 
 				sidebarConnection = new SidebarConnectionProvider(context);
 
-				context.subscriptions.push(pipelineFilesTreeDataProvider, connectionWebviewProvider, sidebarConnection);
+				context.subscriptions.push(mainWebviewProvider, sidebarConnection);
 
 				//-------------------------------------
 				// Create webview providers
@@ -210,7 +213,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
 				setupConnectionEventHandlers();
 
 				// Add all providers to context subscriptions for proper cleanup
-				context.subscriptions.push(pageEditorRegistration, pageSettings, pageEditor, pageConnection, sidebarFiles, pageStatus, pageWelcome!);
+				context.subscriptions.push(pageEditorRegistration, pageSettings, pageEditor, pageMain, sidebarFiles, pageStatus, pageWelcome!);
 
 				//-------------------------------------
 				// Update tree providers with initial data
@@ -355,7 +358,7 @@ function setupConnectionEventHandlers(): void {
  */
 async function refreshAllProviders(): Promise<void> {
 	sidebarFiles?.refresh();
-	pageConnection?.refresh();
+	pageMain?.refresh();
 }
 
 /**
@@ -425,7 +428,7 @@ export const getSettingsProvider = () => pageSettings;
 export const getStatusPageProvider = () => pageStatus;
 export const getConfigManager = () => configManager;
 export const getPipelineFilesTreeProvider = () => sidebarFiles;
-export const getConnectionTreeProvider = () => pageConnection;
+export const getConnectionTreeProvider = () => pageMain;
 export const getPageEditorProvider = () => pageEditor;
 export const getBarStatus = () => barStatus;
 export const getPageWelcomeProvider = () => pageWelcome;

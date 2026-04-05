@@ -18,7 +18,7 @@
 import { useState } from 'react';
 import { BaseEdge, EdgeLabelRenderer, getBezierPath, useReactFlow, type EdgeProps } from '@xyflow/react';
 import { IconButton } from '@mui/material';
-import { DeleteForever } from '@mui/icons-material';
+import { BxTrash } from '../../../../assets/icons/boxicons';
 
 /** Pixel offset applied to bezier endpoints so the curve doesn't overlap the handle. */
 const HANDLE_OFFSET = 8;
@@ -26,13 +26,15 @@ const HANDLE_OFFSET = 8;
 /** Styles for the delete button that appears on hover/selection. */
 const styles = {
 	button: {
-		backgroundColor: 'var(--rr-bg-surface)',
+		backgroundColor: '#ffffff',
 		padding: '0.2rem',
 		border: '1px solid',
 		borderColor: 'var(--rr-border)',
+		color: 'var(--rr-text-secondary)',
 		'&:hover': {
-			backgroundColor: 'var(--rr-bg-surface)',
+			backgroundColor: '#ffffff',
 			borderColor: 'var(--rr-accent)',
+			color: 'var(--rr-accent)',
 		},
 		'& > svg': {
 			fontSize: '1rem',
@@ -89,7 +91,7 @@ export default function FlowEdge({ id, sourceX, sourceY, targetX, targetY, sourc
 						className="nopan"
 					>
 						<IconButton sx={styles.button} onClick={onDelete}>
-							<DeleteForever />
+							<BxTrash />
 						</IconButton>
 					</div>
 				</EdgeLabelRenderer>

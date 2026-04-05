@@ -342,45 +342,15 @@
 					"when": "false"
 				}
 			],
-			"view/title": [
-				{
-					"command": "rocketride.sidebar.files.refresh",
-					"when": "view == rocketride.provider.files",
-					"group": "navigation"
-				},
-				{
-					"command": "rocketride.sidebar.files.createFile",
-					"when": "view == rocketride.provider.files",
-					"group": "navigation@2"
-				}
-			],
-			"view/item/context": [
-				{
-					"command": "rocketride.sidebar.files.runPipeline",
-					"when": "view == rocketride.provider.files && viewItem =~ /^pipelineSource:stopped/",
-					"group": "inline@1"
-				},
-				{
-					"command": "rocketride.sidebar.files.stopPipeline",
-					"when": "view == rocketride.provider.files && viewItem =~ /^pipelineSource:running/ || view == rocketride.provider.files && viewItem == unknownTask",
-					"group": "inline@1"
-				}
-			]
+			"view/title": [],
+			"view/item/context": []
 		},
 		"views": {
 			"rocketride": [
 				{
 					"type": "webview",
 					"id": "rocketride.provider.connection",
-					"name": "Connection Manager"
-				}
-			],
-			"explorer": [
-				{
-					"type": "tree",
-					"id": "rocketride.provider.files",
-					"name": "Pipelines",
-					"when": "rocketride.loaded"
+					"name": "RocketRide"
 				}
 			]
 		},
@@ -388,10 +358,6 @@
 			{
 				"view": "rocketride.provider.connection",
 				"contents": "Loading..."
-			},
-			{
-				"view": "rocketride.provider.files",
-				"contents": "No pipeline files found"
 			}
 		]
 	},

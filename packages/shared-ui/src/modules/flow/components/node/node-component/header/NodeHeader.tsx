@@ -41,9 +41,7 @@
  */
 
 import React, { ReactElement } from 'react';
-import { Box, IconButton, Tooltip, Typography } from '@mui/material';
-import { Settings } from '@mui/icons-material';
-import { red } from '@mui/material/colors';
+import { Box, Tooltip, Typography } from '@mui/material';
 
 import { styles as nodeStyles } from '../styles';
 import { Option } from '../../../../../../types/ui';
@@ -94,7 +92,7 @@ interface INodeHeaderProps {
  * @param props - Node identity, metadata, and an optional click handler.
  * @returns The fully rendered header bar element.
  */
-export default function NodeHeader({ id, hideEdit = false, nodeType, icon, title, description, documentation, formDataValid, parentId: _parentId, handleClick, classType, errorCount, warningCount, onBadgeClick, isExperimental }: INodeHeaderProps): ReactElement {
+export default function NodeHeader({ id, hideEdit = false, nodeType: _nodeType, icon, title, description, documentation, formDataValid: _formDataValid, parentId: _parentId, handleClick, classType, errorCount, warningCount, onBadgeClick, isExperimental }: INodeHeaderProps): ReactElement {
 	// ========================================================================
 	// FlowContext state and actions
 	// ========================================================================
@@ -159,9 +157,6 @@ export default function NodeHeader({ id, hideEdit = false, nodeType, icon, title
 
 	// In dev mode, show the internal node ID instead of the display title
 	const displayTitle = toolchainState.isDevMode ? id : title;
-
-	// Hide the edit gear when hideEdit is set or nodeType is missing
-	const showEdit = !(hideEdit || !nodeType);
 
 	// Build the subtitle from class type tags (e.g. "AGENT · TOOL")
 	const subtitleText = classType?.length ? classType.join(' · ') : undefined;
@@ -267,20 +262,8 @@ export default function NodeHeader({ id, hideEdit = false, nodeType, icon, title
 				</ConditionalRender>
 			</Box>
 
-			{/* Settings gear and overflow menu */}
+			{/* Overflow menu — hidden unless node is hovered/selected */}
 			<Box sx={styles.boxEdit}>
-				<ConditionalRender condition={showEdit}>
-					<IconButton aria-label="Edit node" sx={styles.editButton} onClick={() => onEditNode()}>
-						<Settings
-							fontSize="small"
-							sx={{
-								...styles.editIcon,
-								// Red gear when form data is invalid
-								fill: formDataValid === false ? red[500] : '',
-							}}
-						/>
-					</IconButton>
-				</ConditionalRender>
 				<ConditionalRender condition={options}>
 					<MoreMenu buttonSx={{ padding: 0 }} options={options!} isDisabled={false} />
 				</ConditionalRender>
@@ -350,21 +333,18 @@ const styles = {
 		flex: 4,
 	},
 
-	/** Edit button + menu container. */
+	/** Overflow menu container — hidden until the node is hovered, selected, or its menu is open. */
 	boxEdit: {
 		display: 'flex',
-	},
-
-	/** Settings gear button. */
-	editButton: {
-		padding: 0,
-	},
-
-	/** Settings gear icon. */
-	editIcon: {
-		height: '1rem',
-		width: 'auto',
-		fill: 'var(--rr-text-secondary)',
+		opacity: 0,
+		transition: 'opacity 0.15s ease',
+		'.react-flow__node:hover &, .react-flow__node.selected &': {
+			opacity: 1,
+		},
+		/* Stay visible while the menu is open (pointer has moved onto the popup). */
+		'&:has(button[aria-expanded="true"])': {
+			opacity: 1,
+		},
 	},
 
 	/** Red error count badge next to the title. */

@@ -85,7 +85,8 @@
 	/* ================================================================== */
 
 	--rr-border: var(--vscode-widget-border, #dcdcdc);
-	--rr-border-hover: var(--vscode-widget-border, #aaaaaa);
+	--rr-border-divider: var(--vscode-widget-border, #e3e3e3);
+	--rr-border-hover: var(--vscode-widget-border, #93c7ef);
 	--rr-border-focus: var(--vscode-focusBorder, #0078d4);
 	--rr-border-input: var(--vscode-input-border, #858585);
 	--rr-border-paper: none;
@@ -166,4 +167,34 @@
 
 	--rr-font-weight-h5: 700;
 	--rr-font-weight-button: 400;
+}
+
+/* ======================================================================== */
+/* VS Code light theme — specific overrides for better contrast               */
+/* ======================================================================== */
+
+/* VS Code applies these body classes based on the active theme:
+   .vscode-light, .vscode-dark, .vscode-high-contrast, .vscode-high-contrast-light */
+body.vscode-light {
+	/* Text — primary (icon, node name), secondary (category, labels, icons) */
+	--rr-text-primary: #181818;
+	--rr-text-secondary: #6f6f6f;
+	--rr-text-disabled: #6f6f6f;
+
+	/* Node outer border — distinct from internal divider */
+	--rr-border: #989898;
+	--rr-border-divider: #e3e3e3;
+
+	/* Make the node's idle ring more prominent at the requested #989898 */
+	--rr-shadow-idle: 0 0 0 1px var(--rr-border);
+
+	/* Hover border — slightly lighter tone of the focus/primary accent color */
+	--rr-border-hover: #93c7ef;
+	--rr-shadow-hover: 0 0 0 1.5px #93c7ef;
+
+	/* Node header — slightly darker than canvas for separation */
+	--rr-bg-titleBar-inactive: #f1f1f1;
+	--rr-bg-titleBar-active: #e3e3e3;
+	--rr-fg-titleBar-inactive: #181818;
+	--rr-fg-titleBar-active: #181818;
 }

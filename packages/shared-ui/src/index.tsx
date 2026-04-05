@@ -30,6 +30,9 @@
 export { default as Canvas } from './modules/flow';
 export type { IFlowProps } from './modules/flow';
 
+// Re-export all Bx* icon components
+export * from './assets/icons/boxicons';
+
 export { default as ServerMonitor } from './modules/server';
 export type { IServerMonitorProps } from './modules/server';
 export type { IProject, IValidateResponse, IServiceCatalog } from './types/project';

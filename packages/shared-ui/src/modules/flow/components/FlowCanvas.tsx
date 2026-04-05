@@ -38,9 +38,6 @@ import { ReactElement, useCallback, useEffect, useState } from 'react';
 import { ReactFlow, Background, SelectionMode, useReactFlow } from '@xyflow/react';
 import { IconButton, Snackbar, Tooltip } from '@mui/material';
 import { Settings } from '@mui/icons-material';
-import UndoIcon from '@mui/icons-material/Undo';
-import RedoIcon from '@mui/icons-material/Redo';
-import { OpenWith, HighlightAlt, AddBox } from '@mui/icons-material';
 import WebhookIcon from '@mui/icons-material/Webhook';
 import '@xyflow/react/dist/style.css';
 
@@ -67,13 +64,7 @@ import type { IToolbarPosition } from './toolbar/FloatingToolbar';
 import CreateNodePanel from './panels/create-node/CreateNodePanel';
 import EmptyCanvasPrompt from './EmptyCanvasPrompt';
 import NodeConfigPanel from './panels/node-config';
-import FitIcon from '../../../assets/icons/FitIcon';
-import LockIcon from '../../../assets/icons/LockIcon';
-import UnlockIcon from '../../../assets/icons/UnlockIcon';
-import ZoomInIcon from '../../../assets/icons/ZoomInIcon';
-import ZoomOutIcon from '../../../assets/icons/ZoomOutIcon';
-import NoteIcon from '../../../assets/icons/NoteIcon';
-import TidyIcon from '../../../assets/icons/TidyIcon';
+import { BxPlusSquareSolid, BxNote, BxLock, BxLockOpen, BxFullscreen, BxBrush, BxZoomIn, BxZoomOut, BxUndo, BxRedo, BxMove, BxSelection } from '../../../assets/icons/boxicons';
 
 import { INodeType } from '../types';
 import { useFlowProject } from '../context/FlowProjectContext';
@@ -175,6 +166,10 @@ export default function Canvas(): ReactElement {
 		[setPreference]
 	);
 
+	// Tooltips flip to side placement when toolbar is snapped to a side edge,
+	// so they don't cover adjacent buttons in the vertical layout.
+	const tooltipPlacement: 'bottom' | 'left' | 'right' = toolbarPosition.snapEdge === 'left' ? 'right' : toolbarPosition.snapEdge === 'right' ? 'left' : 'bottom';
+
 	// --- Annotation shortcut -----------------------------------------------
 	const addAnnotation = useCallback(() => {
 		addNode(
@@ -190,6 +185,20 @@ export default function Canvas(): ReactElement {
 
 	// --- Panel state -------------------------------------------------------
 	const [showCreatePanel, setShowCreatePanel] = useState(false);
+
+	// Clicking a node opens its config panel — but not during drag or multi-select.
+	// React Flow suppresses onNodeClick during drag automatically; we only need to
+	// filter out modifier-key clicks (Cmd/Ctrl/Shift) which are multi-select gestures.
+	const onNodeClick = useCallback(
+		(event: React.MouseEvent, node: { id: string; type?: string }) => {
+			if (event.metaKey || event.ctrlKey || event.shiftKey) return;
+			// Skip annotation nodes — they have their own edit affordances
+			if (node.type === INodeType.Annotation) return;
+			setEditingNodeId(node.id);
+			setShowCreatePanel(false);
+		},
+		[setEditingNodeId]
+	);
 
 	/** Whether the node config panel should be shown. */
 	const showConfigPanel = !!editingNodeId;
@@ -241,7 +250,7 @@ export default function Canvas(): ReactElement {
 			{/* Floating toolbar — draggable, position persisted as % */}
 			<FloatingToolbar position={toolbarPosition} onPositionChange={onToolbarPositionChange}>
 				{/* Add Node — toggles the create-node panel */}
-				<Tooltip title="Add node">
+				<Tooltip placement={tooltipPlacement} title="Add node">
 					<IconButton
 						onClick={() => {
 							setShowCreatePanel((v) => {
@@ -252,84 +261,84 @@ export default function Canvas(): ReactElement {
 						size="small"
 						sx={{
 							...iconButtonSx,
-							color: showCreatePanel ? 'var(--rr-accent)' : iconButtonSx.color,
+							color: 'var(--rr-accent)',
 						}}
 					>
-						<AddBox />
+						<BxPlusSquareSolid />
 					</IconButton>
 				</Tooltip>
 
 				{/* Add Annotation */}
 				{features.addAnnotation && (
-					<Tooltip title="Add annotation">
+					<Tooltip placement={tooltipPlacement} title="Add annotation">
 						<IconButton onClick={addAnnotation} size="small" sx={iconButtonSx}>
-							<NoteIcon color="currentColor" />
+							<BxNote />
 						</IconButton>
 					</Tooltip>
 				)}
 
 				{/* Lock / Unlock */}
-				<Tooltip title={isLocked ? 'Unlock canvas' : 'Lock canvas'}>
+				<Tooltip placement={tooltipPlacement} title={isLocked ? 'Unlock canvas' : 'Lock canvas'}>
 					<IconButton onClick={toggleLock} size="small" sx={iconButtonSx}>
-						{isLocked ? <LockIcon color="currentColor" /> : <UnlockIcon color="currentColor" />}
+						{isLocked ? <BxLock /> : <BxLockOpen />}
 					</IconButton>
 				</Tooltip>
 
 				{/* Fit view */}
-				<Tooltip title="Fit to screen">
+				<Tooltip placement={tooltipPlacement} title="Fit to screen">
 					<IconButton onClick={() => fitView()} size="small" sx={iconButtonSx}>
-						<FitIcon color="currentColor" />
+						<BxFullscreen />
 					</IconButton>
 				</Tooltip>
 
 				{/* Auto-layout (Tidy) */}
 				{features.autoLayout !== false && (
-					<Tooltip title="Tidy layout">
+					<Tooltip placement={tooltipPlacement} title="Tidy layout">
 						<span>
 							<IconButton onClick={autoLayout} disabled={isLayouting || nodes.length === 0} size="small" sx={iconButtonSx}>
-								<TidyIcon color="currentColor" />
+								<BxBrush />
 							</IconButton>
 						</span>
 					</Tooltip>
 				)}
 
 				{/* Zoom in / out */}
-				<Tooltip title="Zoom in">
+				<Tooltip placement={tooltipPlacement} title="Zoom in">
 					<IconButton onClick={() => zoomIn()} size="small" sx={iconButtonSx}>
-						<ZoomInIcon color="currentColor" />
+						<BxZoomIn />
 					</IconButton>
 				</Tooltip>
-				<Tooltip title="Zoom out">
+				<Tooltip placement={tooltipPlacement} title="Zoom out">
 					<IconButton onClick={() => zoomOut()} size="small" sx={iconButtonSx}>
-						<ZoomOutIcon color="currentColor" />
+						<BxZoomOut />
 					</IconButton>
 				</Tooltip>
 
 				{/* Undo / Redo */}
 				{onUndo && (
-					<Tooltip title="Undo">
+					<Tooltip placement={tooltipPlacement} title="Undo">
 						<IconButton onClick={onUndo} size="small" sx={iconButtonSx}>
-							<UndoIcon />
+							<BxUndo />
 						</IconButton>
 					</Tooltip>
 				)}
 				{onRedo && (
-					<Tooltip title="Redo">
+					<Tooltip placement={tooltipPlacement} title="Redo">
 						<IconButton onClick={onRedo} size="small" sx={iconButtonSx}>
-							<RedoIcon />
+							<BxRedo />
 						</IconButton>
 					</Tooltip>
 				)}
 
 				{/* Navigation mode toggle */}
-				<Tooltip title={isPanMode ? 'Switch to lasso select' : 'Switch to pan'}>
+				<Tooltip placement={tooltipPlacement} title={isPanMode ? 'Switch to lasso select' : 'Switch to pan'}>
 					<IconButton onClick={() => setNavigationMode(isPanMode ? NavigationMode.SELECT : NavigationMode.DRAG)} size="small" sx={iconButtonSx}>
-						{isPanMode ? <HighlightAlt /> : <OpenWith />}
+						{isPanMode ? <BxSelection /> : <BxMove />}
 					</IconButton>
 				</Tooltip>
 
 				{/* Webhook quick access — uses selected source when multiple webhooks exist */}
-				<Tooltip title={activeEndpointInfo ? 'Open webhook endpoint info' : endpointEntries.length > 1 ? 'Select a webhook source on the canvas to open its endpoint info' : 'Run a webhook source to expose endpoint info'}>
+				<Tooltip placement={tooltipPlacement} title={activeEndpointInfo ? 'Open webhook endpoint info' : endpointEntries.length > 1 ? 'Select a webhook source on the canvas to open its endpoint info' : 'Run a webhook source to expose endpoint info'}>
 					<span>
 						<IconButton onClick={() => setIsWebhookModalOpen(true)} size="small" sx={iconButtonSx} disabled={!activeEndpointInfo}>
 							<WebhookIcon fontSize="small" />
@@ -352,6 +361,7 @@ export default function Canvas(): ReactElement {
 				onDragOver={onDragOver}
 				onDrop={onDrop}
 				onNodeDragStop={onNodeDragStop}
+				onNodeClick={onNodeClick}
 				/* Navigation mode: pan on drag vs lasso-select on drag */
 				selectionMode={SelectionMode.Partial}
 				panOnScroll={!isPanMode}

@@ -4,19 +4,20 @@
 // =============================================================================
 
 /**
- * FloatingToolbar — A draggable toolbar that floats over the canvas.
+ * FloatingToolbar — A draggable toolbar that floats over the canvas with
+ * edge-snapping behaviour.
  *
- * Position is stored as an anchor edge + pixel offset from that edge:
- *   { anchorX: 'right', offsetX: 50, anchorY: 'bottom', offsetY: 30 }
+ * **Freeform mode** (default): toolbar floats freely; position is stored as
+ * an anchor edge + pixel offset (unchanged from previous implementation).
  *
- * The anchor edge is determined automatically when the user finishes
- * dragging — whichever edge is closer wins. The offset is the pixel
- * distance from that edge.
+ * **Snapped mode**: when the user releases the toolbar within `SNAP_THRESHOLD`
+ * pixels of any canvas edge it docks to that edge, centred along it. Side
+ * edges (left / right) switch the layout to vertical with the drag-handle
+ * rotated to the top. Pulling the toolbar away from a snapped edge returns
+ * it to freeform mode.
  *
- * On render, the stored position is clamped so the toolbar stays fully
- * visible. If the viewport shrinks, the toolbar floats inward. When
- * the viewport grows again, it returns to its stored position.
- * The stored value is never modified by resize — only by user drag.
+ * During a drag, thin accent-coloured indicators light up at the nearest
+ * edge to preview where the toolbar will snap on release.
  */
 
 import { ReactElement, ReactNode, useCallback, useEffect, useRef, useState } from 'react';
@@ -24,22 +25,93 @@ import { Box, Paper } from '@mui/material';
 import { DragIndicator } from '@mui/icons-material';
 
 // =============================================================================
-// Position type
+// Types
 // =============================================================================
+
+export type SnapEdge = 'top' | 'bottom' | 'left' | 'right';
 
 export interface IToolbarPosition {
 	anchorX: 'left' | 'right';
 	offsetX: number;
 	anchorY: 'top' | 'bottom';
 	offsetY: number;
+	/** When set the toolbar is docked to this edge and centred along it. */
+	snapEdge?: SnapEdge | null;
 }
+
+// =============================================================================
+// Constants
+// =============================================================================
+
+const SNAP_THRESHOLD = 30;
 
 const DEFAULT_POSITION: IToolbarPosition = {
 	anchorX: 'right',
 	offsetX: 20,
 	anchorY: 'top',
 	offsetY: 20,
+	snapEdge: null,
 };
+
+// =============================================================================
+// Helpers
+// =============================================================================
+
+/** CSS positioning for a toolbar snapped & centred on `edge`. */
+function getSnappedSx(edge: SnapEdge): Record<string, string | number> {
+	switch (edge) {
+		case 'top':
+			return { left: '50%', top: 0, right: 'auto', bottom: 'auto', transform: 'translateX(-50%)' };
+		case 'bottom':
+			return { left: '50%', top: 'auto', right: 'auto', bottom: 0, transform: 'translateX(-50%)' };
+		case 'left':
+			return { left: 0, top: '50%', right: 'auto', bottom: 'auto', transform: 'translateY(-50%)' };
+		case 'right':
+			return { left: 'auto', top: '50%', right: 0, bottom: 'auto', transform: 'translateY(-50%)' };
+	}
+}
+
+/** Border-radius that flattens the side flush against the snapped edge. */
+function getSnappedBorderRadius(edge: SnapEdge): string {
+	switch (edge) {
+		case 'top':
+			return '0 0 4px 4px';
+		case 'bottom':
+			return '4px 4px 0 0';
+		case 'left':
+			return '0 4px 4px 0';
+		case 'right':
+			return '4px 0 0 4px';
+	}
+}
+
+// =============================================================================
+// Snap indicator (edge highlight shown during drag)
+// =============================================================================
+
+function SnapIndicator({ edge, active }: { edge: SnapEdge; active: boolean }): ReactElement {
+	const edgeStyles: Record<SnapEdge, Record<string, string | number>> = {
+		top: { top: 0, left: 0, right: 0, height: '2px' },
+		bottom: { bottom: 0, left: 0, right: 0, height: '2px' },
+		left: { top: 0, left: 0, bottom: 0, width: '2px' },
+		right: { top: 0, right: 0, bottom: 0, width: '2px' },
+	};
+
+	return (
+		<Box
+			sx={{
+				position: 'absolute',
+				...edgeStyles[edge],
+				backgroundColor: 'var(--rr-accent)',
+				opacity: active ? 0.7 : 0,
+				transition: 'opacity 0.15s ease',
+				pointerEvents: 'none',
+				zIndex: 9,
+				boxShadow: active ? '0 0 8px var(--rr-accent)' : 'none',
+			}}
+		/>
+	);
+}
 
 // =============================================================================
 // Props
@@ -59,21 +131,24 @@ export default function FloatingToolbar({ children, position = DEFAULT_POSITION,
 	const toolbarRef = useRef<HTMLDivElement>(null);
 	const [storedPos, setStoredPos] = useState<IToolbarPosition>(position);
 	const [isDragging, setIsDragging] = useState(false);
-
-	// Pixel position used during drag (absolute left/top within parent)
 	const [dragPixels, setDragPixels] = useState<{ left: number; top: number } | null>(null);
-
-	// Force re-render on resize so the clamped position recalculates
+	const [hoveredSnapEdge, setHoveredSnapEdge] = useState<SnapEdge | null>(null);
 	const [, setResizeTick] = useState(0);
 
 	const dragStart = useRef({ mouseX: 0, mouseY: 0, left: 0, top: 0 });
+
+	const snapEdge = storedPos.snapEdge ?? null;
+	const isSnapped = !!snapEdge;
+	const isVertical = snapEdge === 'left' || snapEdge === 'right';
+	// During drag, keep orientation stable (based on pre-drag state)
+	const showVertical = isVertical && !isDragging;
 
 	// Sync with external position changes (e.g. preference loaded)
 	useEffect(() => {
 		setStoredPos(position);
 	}, [position]);
 
-	// Listen for parent resize to re-clamp the position
+	// Re-clamp on parent resize
 	useEffect(() => {
 		const parent = toolbarRef.current?.parentElement;
 		if (!parent) return;
@@ -85,10 +160,11 @@ export default function FloatingToolbar({ children, position = DEFAULT_POSITION,
 		return () => observer.disconnect();
 	}, []);
 
-	/**
-	 * Converts the stored anchor position to clamped pixel coordinates.
-	 * Ensures the toolbar is fully visible regardless of viewport size.
-	 */
+	// -------------------------------------------------------------------------
+	// Position helpers
+	// -------------------------------------------------------------------------
+
+	/** Anchor+offset -> clamped pixel coords (freeform mode). */
 	const getRenderedPosition = useCallback((): { left: number; top: number } => {
 		const parent = toolbarRef.current?.parentElement;
 		const toolbar = toolbarRef.current;
@@ -98,32 +174,31 @@ export default function FloatingToolbar({ children, position = DEFAULT_POSITION,
 		const toolbarWidth = toolbar.offsetWidth;
 		const toolbarHeight = toolbar.offsetHeight;
 
-		// Convert anchor + offset to absolute left/top
-		let left: number;
-		if (storedPos.anchorX === 'left') {
-			left = storedPos.offsetX;
-		} else {
-			left = parentRect.width - toolbarWidth - storedPos.offsetX;
-		}
+		let left = storedPos.anchorX === 'left' ? storedPos.offsetX : parentRect.width - toolbarWidth - storedPos.offsetX;
+		let top = storedPos.anchorY === 'top' ? storedPos.offsetY : parentRect.height - toolbarHeight - storedPos.offsetY;
 
-		let top: number;
-		if (storedPos.anchorY === 'top') {
-			top = storedPos.offsetY;
-		} else {
-			top = parentRect.height - toolbarHeight - storedPos.offsetY;
-		}
-
-		// Clamp so toolbar stays fully visible
 		left = Math.max(0, Math.min(left, parentRect.width - toolbarWidth));
 		top = Math.max(0, Math.min(top, parentRect.height - toolbarHeight));
 
 		return { left, top };
 	}, [storedPos]);
 
-	/**
-	 * Converts absolute pixel position to an anchor-based position.
-	 * Picks the closer edge for each axis.
-	 */
+	/** Read the toolbar's actual rendered pixel position from the DOM. */
+	const getActualPixelPosition = useCallback((): { left: number; top: number } => {
+		const parent = toolbarRef.current?.parentElement;
+		const toolbar = toolbarRef.current;
+		if (!parent || !toolbar) return { left: 0, top: 0 };
+
+		const parentRect = parent.getBoundingClientRect();
+		const toolbarRect = toolbar.getBoundingClientRect();
+
+		return {
+			left: toolbarRect.left - parentRect.left,
+			top: toolbarRect.top - parentRect.top,
+		};
+	}, []);
+
+	/** Pixel coords -> anchor-based position (closest edge wins per axis). */
 	const pixelsToAnchor = useCallback((left: number, top: number): IToolbarPosition => {
 		const parent = toolbarRef.current?.parentElement;
 		const toolbar = toolbarRef.current;
@@ -133,7 +208,6 @@ export default function FloatingToolbar({ children, position = DEFAULT_POSITION,
 		const toolbarWidth = toolbar.offsetWidth;
 		const toolbarHeight = toolbar.offsetHeight;
 
-		// Distance from each edge
 		const distLeft = left;
 		const distRight = parentRect.width - left - toolbarWidth;
 		const distTop = top;
@@ -147,15 +221,39 @@ export default function FloatingToolbar({ children, position = DEFAULT_POSITION,
 		};
 	}, []);
 
-	// --- Drag handlers ---
+	/** Returns the closest edge if within SNAP_THRESHOLD, else null. */
+	const detectSnapEdge = useCallback((left: number, top: number): SnapEdge | null => {
+		const parent = toolbarRef.current?.parentElement;
+		const toolbar = toolbarRef.current;
+		if (!parent || !toolbar) return null;
+
+		const parentRect = parent.getBoundingClientRect();
+		const toolbarWidth = toolbar.offsetWidth;
+		const toolbarHeight = toolbar.offsetHeight;
+
+		const distances: [SnapEdge, number][] = [
+			['top', top],
+			['bottom', parentRect.height - top - toolbarHeight],
+			['left', left],
+			['right', parentRect.width - left - toolbarWidth],
+		];
+
+		distances.sort((a, b) => a[1] - b[1]);
+		const [closestEdge, closestDist] = distances[0];
+		return closestDist <= SNAP_THRESHOLD ? closestEdge : null;
+	}, []);
+
+	// -------------------------------------------------------------------------
+	// Drag handlers
+	// -------------------------------------------------------------------------
 
 	const onMouseDown = useCallback(
 		(e: React.MouseEvent) => {
 			e.preventDefault();
 			e.stopPropagation();
 
-			// Get current rendered position as the drag starting point
-			const rendered = getRenderedPosition();
+			// Use DOM position when snapped (CSS-centred), otherwise anchor-based
+			const rendered = isSnapped ? getActualPixelPosition() : getRenderedPosition();
 
 			dragStart.current = {
 				mouseX: e.clientX,
@@ -167,7 +265,7 @@ export default function FloatingToolbar({ children, position = DEFAULT_POSITION,
 			setDragPixels(rendered);
 			setIsDragging(true);
 		},
-		[getRenderedPosition]
+		[isSnapped, getActualPixelPosition, getRenderedPosition]
 	);
 
 	useEffect(() => {
@@ -183,19 +281,23 @@ export default function FloatingToolbar({ children, position = DEFAULT_POSITION,
 			const newLeft = dragStart.current.left + (e.clientX - dragStart.current.mouseX);
 			const newTop = dragStart.current.top + (e.clientY - dragStart.current.mouseY);
 
-			// Clamp during drag
 			const clampedLeft = Math.max(0, Math.min(newLeft, parentRect.width - toolbar.offsetWidth));
 			const clampedTop = Math.max(0, Math.min(newTop, parentRect.height - toolbar.offsetHeight));
 
 			setDragPixels({ left: clampedLeft, top: clampedTop });
+			setHoveredSnapEdge(detectSnapEdge(clampedLeft, clampedTop));
 		};
 
 		const endDrag = () => {
 			setIsDragging(false);
+			setHoveredSnapEdge(null);
 
-			// Convert final pixel position to anchor-based and store
 			if (dragPixels) {
-				const newPos = pixelsToAnchor(dragPixels.left, dragPixels.top);
+				const detectedSnap = detectSnapEdge(dragPixels.left, dragPixels.top);
+				const newPos: IToolbarPosition = {
+					...pixelsToAnchor(dragPixels.left, dragPixels.top),
+					snapEdge: detectedSnap,
+				};
 				setStoredPos(newPos);
 				onPositionChange?.(newPos);
 			}
@@ -212,61 +314,91 @@ export default function FloatingToolbar({ children, position = DEFAULT_POSITION,
 			window.removeEventListener('mouseup', endDrag);
 			document.removeEventListener('mouseleave', endDrag);
 		};
-	}, [isDragging, dragPixels, pixelsToAnchor, onPositionChange]);
+	}, [isDragging, dragPixels, detectSnapEdge, pixelsToAnchor, onPositionChange]);
 
-	// Use drag pixels during drag, clamped stored position otherwise
-	const rendered = isDragging && dragPixels ? dragPixels : getRenderedPosition();
+	// -------------------------------------------------------------------------
+	// Render
+	// -------------------------------------------------------------------------
+
+	// Position: pixel-based during drag, CSS-centred when snapped, anchor-based when freeform
+	const positionSx =
+		isDragging && dragPixels
+			? { left: `${dragPixels.left}px`, top: `${dragPixels.top}px`, right: 'auto', bottom: 'auto', transform: 'none' }
+			: isSnapped
+				? getSnappedSx(snapEdge!)
+				: (() => {
+						const pos = getRenderedPosition();
+						return { left: `${pos.left}px`, top: `${pos.top}px`, right: 'auto', bottom: 'auto', transform: 'none' };
+					})();
 
 	return (
-		<Box
-			ref={toolbarRef}
-			className="nopan nodrag"
-			sx={{
-				position: 'absolute',
-				left: `${rendered.left}px`,
-				top: `${rendered.top}px`,
-				zIndex: 10,
-				userSelect: isDragging ? 'none' : 'auto',
-			}}
-		>
-			<Paper
-				elevation={2}
+		<>
+			{/* Edge snap indicators — visible only while dragging */}
+			{isDragging && (
+				<>
+					<SnapIndicator edge="top" active={hoveredSnapEdge === 'top'} />
+					<SnapIndicator edge="bottom" active={hoveredSnapEdge === 'bottom'} />
+					<SnapIndicator edge="left" active={hoveredSnapEdge === 'left'} />
+					<SnapIndicator edge="right" active={hoveredSnapEdge === 'right'} />
+				</>
+			)}
+
+			<Box
+				ref={toolbarRef}
+				className="nopan nodrag"
 				sx={{
-					display: 'flex',
-					alignItems: 'center',
-					border: '1px solid var(--rr-border)',
-					borderRadius: '4px',
-					backgroundColor: 'var(--rr-bg-widget)',
-					overflow: 'hidden',
+					position: 'absolute',
+					...positionSx,
+					zIndex: 10,
+					userSelect: isDragging ? 'none' : 'auto',
 				}}
 			>
-				{/* Drag handle — vertical grip dots */}
-				<Box
-					onMouseDown={onMouseDown}
+				<Paper
+					elevation={2}
 					sx={{
 						display: 'flex',
+						flexDirection: showVertical ? 'column' : 'row',
 						alignItems: 'center',
-						cursor: isDragging ? 'grabbing' : 'grab',
-						padding: '4px 2px',
-						color: 'var(--rr-text-disabled)',
-						'&:hover': { color: 'var(--rr-text-secondary)' },
+						border: '1px solid var(--rr-border)',
+						borderRadius: isSnapped && !isDragging ? getSnappedBorderRadius(snapEdge!) : '4px',
+						backgroundColor: 'var(--rr-bg-widget)',
+						overflow: 'hidden',
 					}}
 				>
-					<DragIndicator sx={{ fontSize: '14px' }} />
-				</Box>
+					{/* Drag handle — rotates for vertical layout */}
+					<Box
+						onMouseDown={onMouseDown}
+						sx={{
+							display: 'flex',
+							alignItems: 'center',
+							cursor: isDragging ? 'grabbing' : 'grab',
+							padding: showVertical ? '2px 4px' : '4px 2px',
+							color: 'var(--rr-text-disabled)',
+							'&:hover': { color: 'var(--rr-text-secondary)' },
+						}}
+					>
+						<DragIndicator
+							sx={{
+								fontSize: '14px',
+								transform: showVertical ? 'rotate(90deg)' : 'none',
+							}}
+						/>
+					</Box>
 
-				{/* Toolbar content */}
-				<Box
-					sx={{
-						display: 'flex',
-						alignItems: 'center',
-						gap: '4px',
-						padding: '4px 8px 4px 4px',
-					}}
-				>
-					{children}
-				</Box>
-			</Paper>
-		</Box>
+					{/* Toolbar content */}
+					<Box
+						sx={{
+							display: 'flex',
+							flexDirection: showVertical ? 'column' : 'row',
+							alignItems: 'center',
+							gap: '4px',
+							padding: showVertical ? '4px 4px 8px 4px' : '4px 8px 4px 4px',
+						}}
+					>
+						{children}
+					</Box>
+				</Paper>
+			</Box>
+		</>
 	);
 }

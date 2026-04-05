@@ -18,7 +18,7 @@ const styles = {
 		position: 'relative',
 		display: 'flex',
 		backgroundColor: 'var(--rr-bg-paper)',
-		borderTop: '1px solid var(--rr-border)',
+		borderTop: '1px solid var(--rr-border-divider)',
 	},
 
 	/** Full-width container for the input/output lane columns. */
@@ -42,7 +42,7 @@ const styles = {
 	/** Lane body text styling — small, neutral colour. */
 	body: {
 		fontSize: 'var(--rr-font-size-xs)',
-		color: 'var(--rr-text-disabled)',
+		color: 'var(--rr-text-secondary)',
 	},
 
 	/** Lane label — inherits shared label styles, adds padding and background. */

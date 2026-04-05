@@ -36,6 +36,7 @@ export default defineConfig({
 		include: ['./src/**/*'],
 		exclude: ['./dist/**', './node_modules/**', './**/*.test.*', './**/*.spec.*'],
 		entry: {
+			'page-main': './src/providers/views/PageMain/index.tsx',
 			'page-connection': './src/providers/views/PageConnection/index.tsx',
 			'page-settings': './src/providers/views/PageSettings/index.tsx',
 			'page-editor': './src/providers/views/PageEditor/index.tsx',

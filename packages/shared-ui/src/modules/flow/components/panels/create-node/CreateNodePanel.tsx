@@ -59,6 +59,7 @@ const styles = {
 		bottom: 0,
 		display: 'flex',
 		zIndex: 20,
+		animation: 'rr-slide-in-from-right 0.22s ease-out',
 	},
 	resizeHandle: {
 		position: 'absolute' as const,

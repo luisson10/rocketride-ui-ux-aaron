@@ -1182,6 +1182,181 @@ export class SidebarFilesProvider implements vscode.TreeDataProvider<PipelineFil
 	}
 
 	/**
+	 * Serializes the full pipeline tree as a flat list of nodes for the
+	 * unified webview (PageMain). Every node carries a `parentId` so the
+	 * webview can rebuild the hierarchy — no recursive calls needed.
+	 *
+	 * Structure mirrors the native TreeView exactly:
+	 *   file → [source …] + errorsFolder/warningsFolder
+	 *   source → [errorsFolder, warningsFolder] (if counts > 0)
+	 *   errorsFolder/warningsFolder → errorLine/warningLine entries
+	 *   otherRoot → unknownTask entries
+	 */
+	public async getSerializedTree(): Promise<import('../shared/types/pageMain').PipelineTreeNode[]> {
+		const fs = await import('fs');
+		type Node = import('../shared/types/pageMain').PipelineTreeNode;
+		const nodes: Node[] = [];
+
+		const statusProvider = getStatusPageProvider();
+
+		for (const fileItem of this.pipelineFiles) {
+			const fileId = `file:${fileItem.resourceUri.fsPath}`;
+			const parsedFile = fileItem.parsedFile;
+			const projectId = parsedFile?.projectId;
+
+			// Aggregate running state and counts from source components
+			let anyRunning = false;
+			let totalErrors = 0;
+			let totalWarnings = 0;
+			if (parsedFile?.isValid && projectId) {
+				for (const src of parsedFile.sourceComponents) {
+					const key = this.getActiveKey(projectId, src.id);
+					if (this.activePipelines.has(key)) anyRunning = true;
+					const taskStatus = statusProvider?.getTaskStatus(projectId, src.id);
+					totalErrors += taskStatus?.errors?.length ?? 0;
+					totalWarnings += taskStatus?.warnings?.length ?? 0;
+				}
+			}
+
+			let modifiedAt: number | undefined;
+			try {
+				modifiedAt = fs.statSync(fileItem.resourceUri.fsPath).mtimeMs;
+			} catch {
+				modifiedAt = undefined;
+			}
+
+			nodes.push({
+				id: fileId,
+				parentId: null,
+				kind: 'file',
+				label: fileItem.label,
+				description: fileItem.description,
+				collapsible: parsedFile?.isValid === true && (parsedFile.sourceComponents?.length ?? 0) > 0,
+				filePath: fileItem.resourceUri.fsPath,
+				projectId,
+				isValid: parsedFile?.isValid ?? false,
+				isRunning: anyRunning,
+				errorCount: totalErrors,
+				warningCount: totalWarnings,
+				modifiedAt,
+			});
+
+			// Source components as children of file
+			if (parsedFile?.isValid && projectId) {
+				const sortedSources = [...parsedFile.sourceComponents].sort((a, b) => {
+					const na = (a.name || a.id || '').toLowerCase();
+					const nb = (b.name || b.id || '').toLowerCase();
+					return na.localeCompare(nb, undefined, { sensitivity: 'base' });
+				});
+				for (const src of sortedSources) {
+					const sourceId = src.id;
+					const sourceNodeId = `source:${fileItem.resourceUri.fsPath}:${sourceId}`;
+					const key = this.getActiveKey(projectId, sourceId);
+					const running = this.activePipelines.has(key);
+					const taskStatus = statusProvider?.getTaskStatus(projectId, sourceId);
+					const errors = taskStatus?.errors ?? [];
+					const warnings = taskStatus?.warnings ?? [];
+
+					nodes.push({
+						id: sourceNodeId,
+						parentId: fileId,
+						kind: 'source',
+						label: src.name || src.id,
+						collapsible: errors.length > 0 || warnings.length > 0,
+						filePath: fileItem.resourceUri.fsPath,
+						projectId,
+						sourceId,
+						isRunning: running,
+						errorCount: errors.length,
+						warningCount: warnings.length,
+					});
+
+					// Warnings folder + lines
+					if (warnings.length > 0) {
+						const folderId = `warnings:${sourceNodeId}`;
+						nodes.push({
+							id: folderId,
+							parentId: sourceNodeId,
+							kind: 'warningsFolder',
+							label: 'Warnings',
+							description: `${warnings.length}`,
+							collapsible: true,
+							warningCount: warnings.length,
+						});
+						warnings.forEach((line, i) => {
+							const parsed = this.parseErrWarnLine(line, 'warning');
+							nodes.push({
+								id: `warningLine:${folderId}:${i}`,
+								parentId: folderId,
+								kind: 'warningLine',
+								label: parsed.label,
+								collapsible: false,
+								targetFilePath: parsed.filePath || undefined,
+								targetLine: parsed.lineNumber,
+							});
+						});
+					}
+
+					// Errors folder + lines
+					if (errors.length > 0) {
+						const folderId = `errors:${sourceNodeId}`;
+						nodes.push({
+							id: folderId,
+							parentId: sourceNodeId,
+							kind: 'errorsFolder',
+							label: 'Errors',
+							description: `${errors.length}`,
+							collapsible: true,
+							errorCount: errors.length,
+						});
+						errors.forEach((line, i) => {
+							const parsed = this.parseErrWarnLine(line, 'error');
+							nodes.push({
+								id: `errorLine:${folderId}:${i}`,
+								parentId: folderId,
+								kind: 'errorLine',
+								label: parsed.label,
+								collapsible: false,
+								targetFilePath: parsed.filePath || undefined,
+								targetLine: parsed.lineNumber,
+							});
+						});
+					}
+				}
+			}
+		}
+
+		// Unknown tasks (running tasks without a local .pipe file)
+		if (this.unknownTasks.size > 0) {
+			const otherId = 'otherRoot';
+			nodes.push({
+				id: otherId,
+				parentId: null,
+				kind: 'otherRoot',
+				label: 'Other',
+				description: `${this.unknownTasks.size} running`,
+				collapsible: true,
+			});
+			let i = 0;
+			for (const task of this.unknownTasks.values()) {
+				nodes.push({
+					id: `unknown:${task.projectId}:${task.sourceId}:${i++}`,
+					parentId: otherId,
+					kind: 'unknownTask',
+					label: task.displayName || task.sourceId,
+					description: `${task.projectId.substring(0, 8)}… (Running)`,
+					collapsible: false,
+					projectId: task.projectId,
+					sourceId: task.sourceId,
+					isRunning: true,
+				});
+			}
+		}
+
+		return nodes;
+	}
+
+	/**
 	 * Refreshes the tree view
 	 */
 	refresh(): void {

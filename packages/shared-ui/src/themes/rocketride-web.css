@@ -146,8 +146,11 @@
 	/* Borders                                                             */
 	/* ================================================================== */
 
-	/** Default border — node idle state, dividers, separators. */
+	/** Default border — node idle state outer ring. */
 	--rr-border: #dcdcdc;
+
+	/** Divider border — thin internal dividers (e.g. node header/lanes separator). */
+	--rr-border-divider: #e3e3e3;
 
 	/** Border on hover state. */
 	--rr-border-hover: #aaaaaa;
